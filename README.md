@@ -1,70 +1,98 @@
-# موقع حجز دروس الآنسة فاطمة
+# موقع حجز الدروس — الآنسة فاطمة حبيب
 
-Flutter Web + Supabase (PostgreSQL + Auth + RLS) · BLoC/Cubit · Clean Architecture (feature-first)
+تطبيق عربي لإدارة طلبات حجز الدروس ومتابعتها. يتيح للطلاب إنشاء حساب، استعراض الأوقات المتاحة، إرسال طلب حجز، ومراجعة مواعيدهم. وتوفّر لوحة الإدارة أدوات لمراجعة الطلبات وإدارة المواعيد والطلاب وإعدادات الحجز.
 
-## ما الموجود حالياً
+## التقنيات
 
-| الجزء | الحالة |
-|---|---|
-| قاعدة البيانات (جداول، RLS، دوال الحجز، انتهاء الطلبات، التذكيرات) | جاهز ومُختبر على PostgreSQL 16 |
-| هيكل Flutter (theme، router، DI، errors) | مكتوب، لم يُجمَّع بعد |
-| ميزة `auth` (دخول، تسجيل، تحقق البريد) | مكتوبة، لم تُجمَّع بعد |
-| الحجز، مواعيدي، لوحة الإدارة، الإشعارات | الخطوات التالية |
+- **Flutter وDart** لواجهة التطبيق، مع دعم العربية واتجاه العرض من اليمين إلى اليسار.
+- **Supabase** للمصادقة وقاعدة PostgreSQL. تحمي سياسات Row Level Security (RLS) البيانات، وتُنفَّذ عمليات الحجز الحساسة عبر دوال قاعدة البيانات.
+- **BLoC/Cubit** لإدارة حالة الواجهة، مع تنظيم الكود حسب الميزات وطبقات البيانات والمنطق والعرض.
+- **Firebase Hosting** لنشر نسخة الويب وفق إعداد `firebase.json`.
 
-## 1) قاعدة البيانات
+## الوظائف الموجودة
 
-1. أنشئ مشروعاً في [Supabase](https://supabase.com).
-2. نفّذ الملفات بالترتيب من `supabase/migrations/` في SQL Editor (أو `supabase db push`).
-3. **Authentication → Providers → Email**: فعّل *Confirm email* (التحقق إلزامي).
-4. **Authentication → URL Configuration**: ضع رابط الموقع في *Site URL*.
-5. أنشئ حساب الآنسة فاطمة من صفحة التسجيل، ثم اجعله مديراً:
+- إنشاء حساب وتسجيل الدخول والتحقق من البريد الإلكتروني.
+- عرض الأوقات المتاحة وإرسال طلب حجز.
+- عرض المواعيد السابقة والقادمة وحالة كل طلب.
+- لوحة إدارة لمراجعة طلبات الحجز وإدارة المواعيد والطلاب وإعدادات التطبيق.
+- تقييد الصلاحيات حسب دور الحساب، مع تطبيق قواعد الوصول في قاعدة البيانات.
 
-```sql
-update public.profiles set role = 'admin' where id = (
-  select id from auth.users where email = 'EMAIL_HERE'
-);
-```
+> إرسال طلب الحجز لا يعني تأكيد الموعد؛ يبقى الطلب بانتظار قرار الإدارة. بعض وظائف الإشعارات تعتمد على إعدادات وخدمات خارج تطبيق Flutter، كما هو موضح أدناه.
 
-6. عدّل رابط الخريطة:
+## المتطلبات
 
-```sql
-update public.app_settings set location_maps_url = 'https://maps.app.goo.gl/...' where id = 1;
-```
+- Flutter SDK متوافق مع Dart `^3.5.0`.
+- مشروع Supabase.
+- Firebase CLI عند نشر نسخة الويب على Firebase Hosting.
 
-### قواعد مهمة في الداتا بيس
-- الطالب لا يكتب في `appointments` مباشرة؛ كل شيء عبر دوال RPC:
-  `create_appointment`، `request_appointment_change`، و`admin_*`.
-- رموز الأخطاء (تقرأها الواجهة): `slot_unavailable`، `email_not_verified`،
-  `change_window_closed`، `invalid_state`، `forbidden`، `not_found`.
-- المواعيد المتاحة: `select * from get_available_slots()` (7 أيام بتوقيت سوريا).
-- انتهاء الطلبات المعلّقة: `expire_stale_pending()` كل دقيقة عبر `pg_cron`
-  (فعّل الإضافة من Database → Extensions، ثم أعد تشغيل آخر ملف migration).
+## إعداد Supabase
 
-## 2) تشغيل Flutter
+1. أنشئ مشروعاً في [Supabase](https://supabase.com) واحفظ عنوان المشروع ومفتاحه العام (publishable/anon).
+2. نفّذ ملفات `supabase/migrations/` في SQL Editor بالترتيب الزمني، من `20261013000000_init_schema.sql` إلى `20261013000300_reference_data.sql`. تنشئ الملفات الجداول والسياسات ودوال قاعدة البيانات والبيانات الأولية.
+3. من **Authentication → Providers → Email** فعّل تأكيد البريد الإلكتروني.
+4. من **Authentication → URL Configuration** أضف عنوان الموقع المنشور إلى عناوين إعادة التوجيه المسموح بها، واضبط **Site URL**. أثناء التطوير المحلي استخدم عنوان التطبيق المحلي.
+5. أنشئ حساباً من صفحة التسجيل، ثم ارفع صلاحية الحساب الذي سيستخدم لوحة الإدارة من SQL Editor:
 
-لم يُنشأ مجلد `web/` ولا ملفات المنصات، ولّدها مرة واحدة:
+   ```sql
+   update public.profiles
+   set role = 'admin'
+   where id = (
+     select id from auth.users where email = 'ADMIN_EMAIL'
+   );
+   ```
+
+   استبدل `ADMIN_EMAIL` بعنوان البريد نفسه. لا تضع مفتاح `service_role` في تطبيق Flutter أو في المستودع.
+6. بيانات الموقع الأولية موجودة في migration البيانات المرجعية. يمكن تعديل عنوان المكان ورابط الخريطة من إعدادات التطبيق/لوحة الإدارة؛ لا حاجة إلى وضع بيانات خاصة بالمشروع في README.
+
+### الجدولة والتذكيرات
+
+تحاول migration البيانات المرجعية تفعيل `pg_cron` وجدولة انتهاء طلبات الحجز المعلّقة كل دقيقة. يعتمد توفر ذلك على إعداد Supabase. أما التذكيرات فتحتاج إعداد مهمة مجدولة تستدعي Edge Function باسم `send-reminders`؛ ملف قاعدة البيانات يذكر التكامل المتوقع، لكن يلزم نشر الدالة وضبط استدعائها في مشروع Supabase قبل الاعتماد على إرسال التذكيرات.
+
+## تشغيل التطبيق محلياً
+
+من جذر المشروع نزّل الاعتماديات وشغّل نسخة الويب مع إعدادات Supabase:
 
 ```bash
-flutter create . --platforms web --project-name fatima_habib
 flutter pub get
 flutter run -d chrome \
-  --dart-define=SUPABASE_URL=https://YOUR-PROJECT.supabase.co \
-  --dart-define=SUPABASE_ANON_KEY=YOUR_ANON_KEY \
+  --dart-define=SUPABASE_URL=https://YOUR_PROJECT.supabase.co \
+  --dart-define=SUPABASE_ANON_KEY=YOUR_PUBLISHABLE_OR_ANON_KEY \
   --dart-define=SITE_URL=http://localhost:5000
 ```
 
-> `flutter create .` لا يستبدل ملفات `lib/` الموجودة؛ إن أنشأ `test/widget_test.dart` قديماً احذفه.
+`SITE_URL` هو عنوان العودة بعد تأكيد البريد، ويجب السماح به ضمن إعدادات إعادة التوجيه في Supabase. يستخدم التطبيق `SUPABASE_URL` و`SUPABASE_ANON_KEY` عند بدء التشغيل؛ استخدم المفتاح العام فقط في تطبيق العميل.
 
-## هيكل الكود
+## بناء ونشر نسخة الويب
 
+```bash
+flutter build web \
+  --dart-define=SUPABASE_URL=https://YOUR_PROJECT.supabase.co \
+  --dart-define=SUPABASE_ANON_KEY=YOUR_PUBLISHABLE_OR_ANON_KEY \
+  --dart-define=SITE_URL=https://YOUR_SITE_URL
 ```
+
+بعد تثبيت Firebase CLI وتسجيل الدخول وربط المشروع، انشر مجلد `build/web` المحدد في `firebase.json`:
+
+```bash
+firebase deploy --only hosting
+```
+
+أضف عنوان الموقع المنشور إلى عناوين إعادة التوجيه المسموح بها في Supabase. ملفات المنصات الأخرى موجودة في المستودع، لكن تعليمات التشغيل والنشر أعلاه تخص الويب.
+
+## بنية المشروع
+
+```text
 lib/
-├── core/        config, di, error, router, theme, usecase, utils, widgets
-├── features/
-│   ├── auth/        data / domain / presentation
-│   ├── booking/     (الصفحة الرئيسية مؤقتة حالياً)
-│   ├── appointments/  (لاحقاً)
-│   ├── profile/       (لاحقاً)
-│   └── admin/         (لاحقاً)
-└── main.dart
+├── core/                 # الإعدادات، التوجيه، حقن الاعتماديات، الثيم والمكونات المشتركة
+└── features/
+    ├── auth/             # التسجيل والدخول والتحقق من البريد
+    └── booking/          # الحجز، مواعيد الطالب ولوحة الإدارة
+supabase/migrations/      # مخطط قاعدة البيانات، الدوال، سياسات RLS والبيانات الأولية
+test/                     # اختبارات Flutter
 ```
+
+## ملاحظات أمنية وتشغيلية
+
+- لا تسمح سياسات RLS للطالب بالكتابة المباشرة إلى جدول المواعيد؛ تمر عمليات الحجز وتغيير الحالة عبر دوال قاعدة البيانات المخصصة.
+- لا ترفع مفاتيح خاصة أو ملفات إعداد محلية إلى Git. قيمة المفتاح العام المستخدمة في تطبيق العميل ليست بديلاً عن سياسات RLS.
+- عند تغيير عنوان الموقع، حدّث `SITE_URL` وإعدادات إعادة التوجيه في Supabase معاً.
